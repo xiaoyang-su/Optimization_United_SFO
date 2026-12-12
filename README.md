@@ -1,47 +1,78 @@
-# United Airlines SFO 国内航线机型分配
+# United Airlines SFO Domestic Aircraft Assignment
 
-研究问题是，在维持 United 自营的每条航线原有月度班次、满足最低客运和货运服务水平，以及限制各机型可用小时的情况下，如何重新分配机型以降低估算的飞机直接运营成本？
+Can United lower estimated direct aircraft operating costs by switching aircraft types across its domestic routes from San Francisco? This project uses July 2025 departures to test that question. The main experiment preserves the historical number of flights on each route while meeting passenger and freight targets and respecting aircraft-hour budgets.
 
-## 复现
+## Run the optimizer
 
-在项目目录运行以下命令。两份官方 CSV 已放在 `data/`，可以直接运行模型。若需重新下载，运行 `python download_data.py`。
+Run these commands from the project directory in a Python environment with a working Gurobi license. The required BTS CSV files are included in `data/`. To download fresh copies, run `python download_data.py`.
 
 ```powershell
-python -m pip install -r requirements.txt
+python -m pip install -r requirements.txt "gurobipy>=12,<14"
 python optimize.py
 python optimize.py --freight-factor 0.8 --out results/freight_downside
 python optimize.py --flexible --coverage 0.70 0.80 0.90 --freight-target 0 --fleet-factor 0.8 --out results/flexible
 ```
 
-- [BTS T‑100 Domestic Segment](https://www.transtats.bts.gov/DL_SelectFields.aspx?QO_fu146_anzr=Nv4+Pn44vr45&gnoyr_VQ=GEE) 提供 2025 年 7 月班次、座位、航段客流、货重、空中时间和挡轮时间。筛选 SFO 出发、UA 承运、定期客运且实际执行班次大于零的记录。
-- [BTS Form 41 Schedule P‑5.2](https://www.transtats.bts.gov/Fields.asp?gnoyr_VQ=FMK) 提供 2025 年第 3 季度费用。按 UA 的国内客运机型汇总后，用千美元除以千空中小时直接得到美元/空中小时。乘以 T‑100 每班平均空中小时得到每班估算成本。机型识别使用两表的 `AIRCRAFT_TYPE`。
-- `t100_domestic_2025_07.csv` 和 `p52_2025_q3.csv` 是下载并解压后的官方原始文件。另两份 CSV 是对应的 UA 筛选结果，方便直接检查。
+### Run the dashboard
 
-## 模型与实验
+The local dashboard lets you change constraints, run Gurobi, and compare cost, service, and aircraft assignments across scenarios.
 
-1. 选取历史客流最高的 10 条航线。保留每条航线上实际有飞行记录的机型，以历史总座位、空中时间、挡轮时间和货重除以实际班次，得到航线和机型层面的每班系数。
-2. 决策变量是每条航线分配给各机型的整数班次。目标是让每班估算成本乘班次的总和最小。主实验固定每条航线的月度总班次，并给每个机型设置所选航线历史挡轮总小时的上限。
-3. 每条航线用历史实际客流作为需求代理。主实验要求至少覆盖各线历史客流的 90%，可容纳旅客数同时受历史客流和 95% 座位利用率上限约束。
-4. 以历史每班平均运送货重作为腹舱服务代理，逐线设 0%、80%、100% 的历史货运服务下限并分别求解。这个 ε-constraint 实验用来回答货运要求提高是否会损失机型替换空间。将 `--freight-factor` 调到 0.8，可以测试每班货运代理下调后的可行性。
-5. 选做实验开启 `--flexible` 后允许重新分配各航线班次，以各线至少 31 班/月和全网客流覆盖率为约束。可以用 `--fleet-factor 0.8` 再检验机型挡轮小时预算下降 20% 的影响。该模式仍保留所选航线。
+```powershell
+python -m pip install -r requirements-web.txt
+python -B -m uvicorn web_app:app --host 127.0.0.1 --port 8000 --ws none
+```
 
-## 结果文件与解读
+Open [the dashboard](http://127.0.0.1:8000). See the [dashboard guide](WEB.md) for more details.
 
-10 条航线的历史基准是 2,472 班、455,798 人次、4,694.17 万美元估算直接飞机成本。
+## Data and model
 
-| 各线货运下限 | 可容纳客流占历史比例 | 估算成本（万美元） | 相比基准降幅 |
+The T-100 Domestic Segment data provides July 2025 departures, seats, passenger trips, freight carried, airborne time, and gate-to-gate time. The model filters for United-operated scheduled passenger service from SFO with at least one performed departure. It ranks routes by historical passenger trips, selects the top 10 by default, and considers the aircraft types actually flown on each route. For each route and aircraft type, it divides totals by performed departures to estimate seats, freight, and hours per flight. [BTS T-100 Domestic Segment](https://www.transtats.bts.gov/DL_SelectFields.aspx?QO_fu146_anzr=Nv4+Pn44vr45&gnoyr_VQ=GEE)
+
+Form 41 Schedule P-5.2 provides third-quarter 2025 operating expenses and airborne hours. For each United domestic passenger aircraft type, the model divides operating expense in thousands of dollars by airborne hours in thousands to obtain dollars per airborne hour. It joins the two sources on `AIRCRAFT_TYPE` and multiplies the cost rate by average airborne hours to estimate cost per flight. [BTS Form 41 Schedule P-5.2](https://www.transtats.bts.gov/Fields.asp?gnoyr_VQ=FMK)
+
+`t100_domestic_2025_07.csv` and `p52_2025_q3.csv` contain the original BTS extracts. The two `ua_` CSV files contain corresponding United subsets for inspection.
+
+Gurobi chooses integer flight counts for each eligible route and aircraft type. It minimizes the sum of flight count times estimated cost per flight. Integer passenger variables are capped by historical route demand and by the assigned seats at the default 95% utilization cap. Each aircraft type has a gate-to-gate block-hour budget based on its historical hours across the selected routes. Freight targets are set per route using historical freight carried per flight as a proxy.
+
+| Mode | Flight counts | Passenger target |
+| --- | --- | --- |
+| Fixed frequency, the default | Preserve historical monthly flights on each route | At least 90% of historical passenger demand on each route by default |
+| Flexible frequency, enabled with `--flexible` | Allow flight counts to change, with at least 31 monthly flights per selected route by default | Apply the chosen coverage target across the selected network |
+
+The main experiment tests 0%, 80%, and 100% freight targets. The freight downside scenario reduces estimated freight per flight by 20% with `--freight-factor 0.8`. The flexible example reduces the block-hour budget by 20% with `--fleet-factor 0.8` and tests network passenger coverage targets of 70%, 80%, and 90% with no minimum freight requirement.
+
+## Results
+
+The historical schedule for the 10 routes included **2,472 departures**, **455,798 passenger trips**, and **$46.94 million** in estimated direct aircraft operating costs. The saved fixed-frequency runs all preserve the historical flight count on each route and meet the 90% route-level passenger target.
+
+| Minimum freight per route | Network passenger coverage | Estimated cost | Savings vs. historical schedule |
 | --- | ---: | ---: | ---: |
-| 0% | 95.65% | 4,544.05 | 3.20% |
-| 80% | 98.34% | 4,592.39 | 2.17% |
-| 100% | 98.64% | 4,623.30 | 1.51% |
+| 0% | 95.60% | $45.44M | 3.20% |
+| 80% | 98.34% | $45.92M | 2.17% |
+| 100% | 98.59% | $46.23M | 1.51% |
 
-三组均维持原班次，各线均满足至少 90% 的历史客流目标。货运服务代理下调 20% 后，100% 货运场景不可行，80% 场景的估算降幅收窄到 1.51%。这一对比可以用作报告里的敏感性分析。
+When estimated freight per flight falls by 20%, the 100% freight target becomes infeasible. The 80% target remains feasible, with estimated savings of 1.51%. [Fixed-frequency results](results/scenarios.csv), [freight downside results](results/freight_downside/scenarios.csv)
 
-- `baseline_routes.csv` 是历史班次、客流、座位、载客率及按相同口径估算的成本。
-- `model_inputs.csv` 是每个航线与机型组合的模型参数。
-- `aircraft_assignments.csv` 给出各场景每个组合的班次，`route_scenarios.csv` 给出逐航线班次、可容纳客流、货运代理和成本。
-- `scenarios.csv` 和 `cost_service.png` 给出情景总结果与成本曲线。若求解器达到时间限制，仍会校验可行解，并在结果里列出 MIP gap。
+### Output files
 
-单月历史航段客流包含转机旅客，也会受当时座位供给影响。货重是已运货物，属于服务代理。飞机成本使用季度平均分摊，含折旧等费用。在用结果讨论实际排班时，还需纳入回程、飞机周转、时刻、机组和真实腹舱容量。
+| File | Contents |
+| --- | --- |
+| `baseline_routes.csv` | Historical flights, passengers, seats, load factors, and estimated costs by route |
+| `model_inputs.csv` | Model coefficients by route and aircraft type |
+| `aircraft_assignments.csv` | Recommended flight counts by route and aircraft type for feasible scenarios |
+| `route_scenarios.csv` | Flights, passengers accommodated, expected freight, and estimated cost by route and scenario |
+| `scenarios.csv` | Feasibility status for each scenario, plus network totals and MIP gap when a solution is available |
+| `cost_service.png` | Chart comparing scenario costs with the historical baseline |
 
-主实验允许把历史只飞过一班的机型扩大使用，因此应检查 `aircraft_assignments.csv` 中的低样本组合。例如，100% 货运场景把 SFO–IAH 的机型代码 622 从 1 班增至 224 班。真实排班前应先验证这类配置能否大规模执行，以及一班观测所得的货重和时长能否代表后续航班。
+Gurobi has a 25-second time limit per scenario. If it reaches that limit with a feasible solution, the script validates the schedule and reports it with its MIP gap.
+
+## Limitations
+
+One month of observed segment traffic can include connecting passengers and reflects the seat supply at the time. Historical freight carried is a proxy for freight service. The cost estimates use quarterly average operating expenses, including depreciation. An operational schedule would also need to account for return legs, aircraft rotations, departure times, crew availability, and verified cargo capacity.
+
+Sparse observations can drive large changes in the recommended aircraft mix. For example, at the 100% freight target, the saved solution increases aircraft type 622 on SFO–IAH from one historical flight to 225 recommended flights. Check whether that assignment could operate at scale and whether the freight and duration estimates from one historical flight would hold up.
+
+## Presentation
+
+- [Project slides](presentation/United%20SFO%20Project%20Presentation.pptx)
+- [Timed video script](presentation/United%20SFO%20Video%20Script.docx)
