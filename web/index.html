@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>United SFO | Aircraft Assignment</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/dashboard.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="frame topbar-inner">
+      <a class="wordmark" href="#workspace" aria-label="United SFO workspace">
+        <span class="brand-symbol" aria-hidden="true">✈&#xfe0e;</span>
+        <span>United <strong>SFO</strong></span>
+      </a>
+      <nav class="navigation" aria-label="Main navigation">
+        <a href="#workspace" aria-current="location">Workspace</a>
+        <a href="#comparison">Compare scenarios</a>
+      </nav>
+      <a class="data-link" href="#data-source"><span class="data-dot" aria-hidden="true"></span> BTS historical data</a>
+    </div>
+  </header>
+
+  <main class="frame">
+    <section class="hero" id="workspace" aria-labelledby="title">
+      <div class="hero-copy">
+        <p class="hero-context">SAN FRANCISCO (SFO) <span aria-hidden="true">/</span> JULY 2025</p>
+        <h1 id="title">Aircraft Assignment Optimizer</h1>
+        <p>Explore how aircraft assignments affect operating cost, passenger coverage, and freight service across United’s domestic SFO routes.</p>
+      </div>
+    </section>
+
+    <div class="workspace-grid">
+      <aside class="card settings" aria-labelledby="settings-title">
+        <div class="settings-heading">
+          <h2 id="settings-title">Scenario settings</h2>
+          <button type="button" id="reset-settings" class="text-button" disabled>Reset</button>
+        </div>
+        <form id="scenario-form">
+          <fieldset id="scenario-fields" disabled>
+            <legend class="sr-only">Optimization constraints</legend>
+            <fieldset class="mode-field">
+              <legend>Schedule mode</legend>
+              <div class="segmented" aria-describedby="mode-help">
+                <label><input type="radio" name="mode" value="fixed" checked><span>Fixed</span></label>
+                <label><input type="radio" name="mode" value="flexible"><span>Flexible</span></label>
+              </div>
+              <p id="mode-help" class="field-help">Keep historical flight counts on each route.</p>
+            </fieldset>
+
+            <div class="form-section">
+              <div class="input-grid">
+                <label class="input-field" for="top_routes">Top routes
+                  <span class="input-wrap"><input id="top_routes" name="top_routes" type="number" min="1" max="61" step="1" required value="10"></span>
+                </label>
+                <label class="input-field" for="min_flights">Min. monthly flights
+                  <span class="input-wrap"><input id="min_flights" name="min_flights" type="number" min="0" step="1" required value="31" disabled></span>
+                </label>
+              </div>
+              <p class="field-help">Routes are ranked by historical passenger volume.</p>
+            </div>
+
+            <div class="form-section">
+              <div class="input-grid">
+                <label class="input-field" for="coverage">Passenger target
+                  <span class="input-wrap"><input id="coverage" name="coverage" type="number" min="0" max="100" step="any" required value="90" aria-describedby="coverage-help"><span aria-hidden="true">%</span></span>
+                </label>
+                <label class="input-field" for="load_factor">Seat utilization cap
+                  <span class="input-wrap"><input id="load_factor" name="load_factor" type="number" min="0" max="100" step="any" required value="95"><span aria-hidden="true">%</span></span>
+                </label>
+              </div>
+              <p id="coverage-help" class="field-help">Passenger target applies to each selected route.</p>
+            </div>
+
+            <div class="form-section">
+              <div class="input-grid">
+                <label class="input-field" for="freight_target">Freight target
+                  <span class="input-wrap"><input id="freight_target" name="freight_target" type="number" min="0" max="100" step="any" required value="80"><span aria-hidden="true">%</span></span>
+                </label>
+                <label class="input-field" for="freight_factor">Freight per flight
+                  <span class="input-wrap"><input id="freight_factor" name="freight_factor" type="number" min="0" step="any" required value="100"><span aria-hidden="true">%</span></span>
+                </label>
+                <label class="input-field full-field" for="fleet_factor">Aircraft block-hour budget
+                  <span class="input-wrap"><input id="fleet_factor" name="fleet_factor" type="number" min="0" step="any" required value="100" aria-describedby="fleet-help"><span aria-hidden="true">%</span></span>
+                </label>
+              </div>
+              <p id="fleet-help" class="field-help">Budget as a share of each aircraft type’s historical hours.</p>
+            </div>
+          </fieldset>
+
+          <button type="submit" class="primary-button" id="run-optimization" disabled>
+            <span class="run-icon" aria-hidden="true"></span><span id="run-label">Run optimization</span>
+          </button>
+          <p id="run-feedback" class="run-feedback" role="status" aria-live="polite">Loading historical data…</p>
+        </form>
+      </aside>
+
+      <section class="results" aria-labelledby="overview-title" id="results">
+        <div class="panel-heading overview-heading">
+          <div>
+            <h2 id="overview-title">Network overview</h2>
+            <p id="overview-caption">Historical schedule for the top 10 routes</p>
+          </div>
+          <span id="overview-status" class="status-pill" aria-live="polite">Historical baseline</span>
+        </div>
+        <div id="infeasible-message" class="infeasible-message" hidden>
+          <strong>No feasible schedule</strong>
+          <p>Gurobi found no schedule that meets these constraints. Adjust the scenario settings and run again.</p>
+        </div>
+
+        <div class="metrics" id="metrics" aria-label="Network metrics">
+          <article class="card metric">
+            <span class="metric-icon" aria-hidden="true">$</span>
+            <h3>Operating cost</h3><strong id="metric-cost" class="metric-value">—</strong>
+            <p id="metric-cost-note">Estimated direct cost</p>
+          </article>
+          <article class="card metric">
+            <span class="metric-icon" aria-hidden="true">%</span>
+            <h3 id="passenger-heading">Historical passengers</h3><strong id="metric-passengers" class="metric-value">—</strong>
+            <p id="metric-passengers-note">Observed passenger trips</p>
+          </article>
+          <article class="card metric">
+            <span class="metric-icon metric-plane" aria-hidden="true">✈&#xfe0e;</span>
+            <h3>Monthly flights</h3><strong id="metric-flights" class="metric-value">—</strong>
+            <p id="metric-flights-note">Scheduled departures</p>
+          </article>
+          <article class="card metric">
+            <span class="metric-icon" aria-hidden="true">≋</span>
+            <h3>MIP gap</h3><strong id="metric-gap" class="metric-value">—</strong>
+            <p id="metric-gap-note">Available after a solve</p>
+          </article>
+        </div>
+
+        <section id="chart-panel" class="card chart-panel" aria-labelledby="chart-title">
+          <div class="panel-heading chart-heading">
+            <div>
+              <h3 id="chart-title">Top routes by demand</h3>
+              <p id="chart-description">Historical passenger trips from SFO</p>
+            </div>
+            <span class="chart-key" id="chart-key"><span aria-hidden="true"></span>Historical demand</span>
+          </div>
+          <div id="demand-chart" class="chart"></div>
+        </section>
+
+        <section id="route-panel" class="card table-panel" aria-labelledby="routes-title">
+          <div class="panel-heading table-heading">
+            <div><h3 id="routes-title">Route details</h3><p id="routes-description">Historical flights, passenger trips, freight, and cost</p></div>
+          </div>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Route details table">
+            <table>
+              <thead id="route-head"></thead>
+              <tbody id="route-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+    </div>
+
+    <section class="card comparison table-panel" id="comparison" aria-labelledby="compare-title">
+      <div class="panel-heading table-heading">
+        <div><h2 id="compare-title">Compare scenarios</h2><p id="compare-subtitle">Run a scenario to start comparing results.</p></div>
+      </div>
+      <div id="compare-scroll" class="table-scroll" tabindex="0" role="region" aria-label="Scenario comparison table" hidden>
+        <table>
+          <thead>
+            <tr><th scope="col">Scenario</th><th scope="col">Mode &amp; routes</th><th scope="col">Passenger target</th>
+              <th scope="col">Freight target</th><th scope="col">Status</th><th scope="col">Cost</th>
+              <th scope="col">Savings</th><th scope="col">Achieved coverage</th><th scope="col">Flights</th></tr>
+          </thead>
+          <tbody id="compare-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer id="data-source" class="footer">
+      <span>Data from BTS T-100 Domestic Segment and Form 41 P-5.2</span>
+      <span>July 2025 SFO departures · United Airlines</span>
+    </footer>
+  </main>
+</body>
+</html>
