@@ -15,6 +15,6 @@ The dashboard calls the existing optimizer using the July 2025 data. It uses the
 
 ## Header image
 
-The decorative [airport header](web/airport-header.png) was generated with the built-in ImageGen tool.
+The decorative airport header was generated with the built-in ImageGen tool. [Header image](../web/airport-header.png)
 
 > Use case: photorealistic-natural. Asset: panoramic background photograph for the shallow header of an aviation optimization dashboard about United's SFO domestic network. Photorealistic aerial view inspired by San Francisco International Airport, with dark blue San Francisco Bay, a coastal runway and taxiway, a few small white passenger jets and terminal gates along the far right. Editorial aviation photography just before blue hour with subdued cool sky, desaturated blue and indigo grading, only a little warm light at the terminal. Wide landscape, put the runway and recognizable airport activity in the middle-right, keep the left half visually quiet with deep navy bay for a legible overlaid interface heading. Compose the main airport details across the middle horizontal band so it works cropped to a 6:1 strip. No text, labels, watermarks, emblems or airline logos.

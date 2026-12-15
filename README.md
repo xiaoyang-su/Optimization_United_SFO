@@ -2,6 +2,20 @@
 
 Can United lower estimated direct aircraft operating costs by switching aircraft types across its domestic routes from San Francisco? This project uses July 2025 departures to test that question. The main experiment preserves the historical number of flights on each route while meeting passenger and freight targets and respecting aircraft-hour budgets.
 
+[Final project report (PDF)](docs/final_report.pdf)
+
+## Project structure
+
+| Path | Contents |
+| --- | --- |
+| `docs/` | Final report and dashboard guide |
+| `presentation/` | Project slides and timed video script |
+| `data/` | BTS source data and filtered United extracts |
+| `results/` | Saved optimization results and scenario plots |
+| `web/` | Dashboard interface and assets |
+| `optimize.py` | Gurobi model and command-line runner |
+| `web_app.py` | Local dashboard server and optimization API |
+
 ## Run the optimizer
 
 Run these commands from the project directory in a Python environment with a working Gurobi license. The required BTS CSV files are included in `data/`. To download fresh copies, run `python download_data.py`.
@@ -22,7 +36,7 @@ python -m pip install -r requirements-web.txt
 python -B -m uvicorn web_app:app --host 127.0.0.1 --port 8000 --ws none
 ```
 
-Open [the dashboard](http://127.0.0.1:8000). See the [dashboard guide](WEB.md) for more details.
+Open [the dashboard](http://127.0.0.1:8000). For more details, see the [dashboard guide](docs/dashboard.md).
 
 ## Data and model
 
